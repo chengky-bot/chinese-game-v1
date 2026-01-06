@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>紫煙斗 - 夢幻詞語冒險</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Framer Motion -->
+    <script src="https://unpkg.com/framer-motion@10.16.4/dist/framer-motion.js"></script>
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        dream: {
+                            50: '#fff0f5',   // Lavender Blush
+                            100: '#f8d7da',
+                            200: '#f3a6b2',  // Soft Pink
+                            300: '#ff8fab',
+                            400: '#fb6f92',  // Vivid Pink
+                            500: '#e75480',  // Dark Pink
+                            600: '#d90429',
+                            800: '#590d22',  // Deep Burgundy
+                            900: '#2b061e',  // Darkest
+                        },
+                        accent: {
+                            blue: '#a2d2ff',
+                            purple: '#cdb4db',
+                            yellow: '#ffc8dd',
+                            green: '#bde0fe',
+                        }
+                    },
+                    fontFamily: {
+                        serif: ['"Noto Serif TC"', 'serif'],
+                        sans: ['"Noto Sans TC"', 'sans-serif'],
+                        hand: ['"Comic Sans MS"', 'cursive'],
+                    },
+                    boxShadow: {
+                        'soft': '0 10px 25px -5px rgba(251, 111, 146, 0.3), 0 8px 10px -6px rgba(251, 111, 146, 0.1)',
+                        'inner-glow': 'inset 0 2px 4px 0 rgba(255, 255, 255, 0.5)',
+                        'card': '0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06)',
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&display=swap');
+        
+        body {
+            background: linear-gradient(135deg, #fff0f5 0%, #ffe5ec 100%);
+            color: #590d22;
+            font-family: 'Noto Sans TC', sans-serif;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        .font-serif {
+            font-family: 'Noto Serif TC', serif;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 2px solid rgba(255, 255, 255, 0.8);
+            box-shadow: 0 8px 32px 0 rgba(251, 111, 146, 0.15);
+        }
+
+        .tile-shadow {
+            box-shadow: 0 6px 0 #e75480, 0 10px 10px rgba(0,0,0,0.1);
+            transition: all 0.1s;
+        }
+        .tile-shadow:active {
+            box-shadow: 0 0 0 #e75480, inset 0 2px 4px rgba(0,0,0,0.2);
+            transform: translateY(6px);
+        }
+        
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #fff0f5; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #fb6f92; 
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef, useCallback } = React;
+        const { motion, AnimatePresence } = window.Motion;
+
+        // --- Data ---
+        const BOARD_SIZE = 8;
+        // Emoji mapping: 
+        // 🗃️=抽屜 (Changed from 🪵), 🌀=打轉, 👥=不約而同, ☁️=吞雲吐霧, 🍵=濃, 🌸=裝飾(紫煙斗意象/花)
+        const TILE_TYPES = ['🗃️', '🌀', '👥', '☁️', '🍵', '🌸']; 
+        
+        const VOCAB_MAP = {
+            '🗃️': '抽屜',
+            '🌀': '打轉',
+            '👥': '不約而同',
+            '☁️': '吞雲吐霧',
+            '🍵': '濃',
+            '🌸': '紫煙斗' 
+        };
+
+        const ALL_QUESTIONS = [
+            { id: 1, text: "吃過多油膩的食物，可以喝____茶解膩。", answer: "濃", hint: "形容味道很重，不淡。" },
+            { id: 2, text: "媽媽把最喜愛的飾物放在____內。", answer: "抽屜", hint: "書桌或櫃子裡可以用來收納東西的盒子。" },
+            { id: 3, text: "他們____地走去看那幅很美麗的明星海報。", answer: "不約而同", hint: "沒有事先約定，但做了一樣的事。" },
+            { id: 4, text: "這種土耳其傳統舞蹈非常特別，舞者不斷地在原地____。", answer: "打轉", hint: "繞著圈圈旋轉。" },
+            { id: 5, text: "他們在街邊抽煙，____，討厭極了！", answer: "吞雲吐霧", hint: "形容吸煙時吐出很多煙霧的樣子。" },
+            { id: 6, text: "我把文具放入____，而且擺放得十分整齊。", answer: "抽屜", hint: "用來放筆、尺等文具的收納空間。" },
+            { id: 7, text: "運動會上，黃老師見到日星和一山____地買了同一款球鞋。", answer: "不約而同", hint: "大家心裡想的一樣，做了同樣的決定。" },
+            { id: 8, text: "每天早上，外祖父總會泡一壺____茶。", answer: "濃", hint: "味道深厚，顏色深。" },
+            { id: 9, text: "當叔叔在____的時候，我們都會掩住口鼻，不想吸入二手煙。", answer: "吞雲吐霧", hint: "口中吐出像雲霧一樣的煙。" },
+            { id: 10, text: "媽媽拿着那根煙斗，緊張得在客廳裏____。", answer: "打轉", hint: "形容因為焦急而在原地走來走去。" }
+        ];
+
+        const ANSWER_OPTIONS = ["抽屜", "打轉", "不約而同", "吞雲吐霧", "濃"];
+        const TARGET_QUESTIONS = 10;
+
+        // --- Helper Functions ---
+        const createBoard = () => {
+            const board = [];
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                const row = [];
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    let type;
+                    do {
+                        type = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+                    } while (
+                        (r >= 2 && board[r-1][c].type === type && board[r-2][c].type === type) ||
+                        (c >= 2 && row[c-1].type === type && row[c-2].type === type)
+                    );
+                    row.push({ 
+                        id: `tile-${r}-${c}-${Math.random()}`, 
+                        type,
+                        x: c,
+                        y: r
+                    });
+                }
+                board.push(row);
+            }
+            return board;
+        };
+
+        const checkMatches = (board) => {
+            const matches = [];
+            // Horizontal
+            for (let r = 0; r < BOARD_SIZE; r++) {
+                for (let c = 0; c < BOARD_SIZE - 2; c++) {
+                    const t1 = board[r][c], t2 = board[r][c+1], t3 = board[r][c+2];
+                    if (t1.type === t2.type && t2.type === t3.type) {
+                        matches.push({r, c}, {r, c: c+1}, {r, c: c+2});
+                    }
+                }
+            }
+            // Vertical
+            for (let r = 0; r < BOARD_SIZE - 2; r++) {
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    const t1 = board[r][c], t2 = board[r+1][c], t3 = board[r+2][c];
+                    if (t1.type === t2.type && t2.type === t3.type) {
+                        matches.push({r, c}, {r: r+1, c}, {r: r+2, c});
+                    }
+                }
+            }
+            const uniqueMatches = [];
+            const map = new Map();
+            for (const m of matches) {
+                const key = `${m.r},${m.c}`;
+                if (!map.has(key)) {
+                    map.set(key, true);
+                    uniqueMatches.push(m);
+                }
+            }
+            return uniqueMatches;
+        };
+
+        // --- Components ---
+
+        // 1. Welcome Screen
+        const WelcomeScreen = ({ onStart }) => {
+            const [name, setName] = useState("");
+
+            return (
+                <div className="flex flex-col items-center justify-center min-h-screen p-4">
+                    <motion.div 
+                        initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                        className="glass-panel p-8 rounded-[40px] max-w-md w-full text-center relative overflow-hidden"
+                    >
+                        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-accent-purple via-dream-400 to-accent-yellow"></div>
+                        
+                        <motion.div 
+                            animate={{ rotate: [0, 10, -10, 0] }} transition={{ repeat: Infinity, duration: 4 }}
+                            className="text-6xl mb-4"
+                        >
+                            🌸
+                        </motion.div>
+                        
+                        <h1 className="text-4xl font-serif font-bold text-dream-800 mb-2">紫煙斗</h1>
+                        <p className="text-dream-600 mb-8 font-serif italic">夢幻詞語冒險</p>
+
+                        <div className="space-y-4">
+                            <div className="relative">
+                                <i data-lucide="user" className="absolute left-4 top-4 text-dream-400 w-5 h-5"></i>
+                                <input 
+                                    type="text" 
+                                    value={name}
+                                    onChange={(e) => setName(e.target.value)}
+                                    placeholder="請輸入名字..."
+                                    className="w-full pl-12 pr-4 py-3 rounded-2xl border-2 border-dream-200 focus:border-dream-400 focus:outline-none bg-white/50 text-dream-900 placeholder-dream-300 transition-all text-lg"
+                                />
+                            </div>
+                            <button 
+                                onClick={() => name.trim() && onStart(name)}
+                                disabled={!name.trim()}
+                                className={`w-full py-3 rounded-2xl text-white font-bold text-xl shadow-soft transition-all ${name.trim() ? 'bg-dream-400 hover:bg-dream-500 hover:scale-105' : 'bg-gray-300 cursor-not-allowed'}`}
+                            >
+                                開始旅程
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
+            );
+        };
+
+        // 2. Level Select Screen
+        const LevelSelectScreen = ({ onSelectLevel, onBack }) => {
+            const levels = [
+                { id: '1star', stars: 1, label: '一星挑戰', desc: '自行輸入答案', color: 'from-accent-yellow to-dream-200', icon: 'pen-tool' },
+                { id: '2star', stars: 2, label: '二星挑戰', desc: '4 選 1', color: 'from-accent-green to-accent-blue', icon: 'layout-grid' },
+                { id: '3star', stars: 3, label: '三星挑戰', desc: '3 選 1', color: 'from-accent-purple to-dream-300', icon: 'list-checks' },
+            ];
+
+            return (
+                <div className="min-h-screen flex flex-col items-center justify-center p-4">
+                    <button onClick={onBack} className="absolute top-4 left-4 p-2 bg-white/50 rounded-full hover:bg-white text-dream-800 transition-colors">
+                        <i data-lucide="arrow-left" className="w-6 h-6"></i>
+                    </button>
+
+                    <h2 className="text-4xl font-serif font-bold text-dream-900 mb-8 text-center">選擇你的挑戰</h2>
+                    
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-5xl">
+                        {levels.map((lvl, idx) => (
+                            <motion.button
+                                key={lvl.id}
+                                initial={{ opacity: 0, y: 20 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ delay: idx * 0.1 }}
+                                onClick={() => onSelectLevel(lvl.id)}
+                                className={`relative group overflow-hidden rounded-[30px] p-1 bg-gradient-to-br ${lvl.color} shadow-soft hover:shadow-lg transition-all hover:-translate-y-2`}
+                            >
+                                <div className="bg-white/90 h-full w-full rounded-[28px] p-8 flex flex-col items-center justify-center backdrop-blur-sm">
+                                    <div className={`p-4 rounded-2xl bg-gradient-to-br ${lvl.color} text-white mb-4 shadow-inner`}>
+                                        <i data-lucide={lvl.icon} className="w-8 h-8"></i>
+                                    </div>
+                                    <h3 className="text-2xl font-bold text-dream-800 mb-2">{lvl.label}</h3>
+                                    <p className="text-dream-600 mb-4">{lvl.desc}</p>
+                                    <div className="flex space-x-1">
+                                        {[...Array(lvl.stars)].map((_, i) => (
+                                            <i key={i} data-lucide="star" className="w-5 h-5 fill-yellow-400 text-yellow-500"></i>
+                                        ))}
+                                    </div>
+                                </div>
+                            </motion.button>
+                        ))}
+                    </div>
+                </div>
+            );
+        };
+
+        // 3. Question Modal
+        const QuestionModal = ({ level, question, onResult, isOpen }) => {
+            const [inputVal, setInputVal] = useState("");
+            const [shuffledOpts, setShuffledOpts] = useState([]);
+            const [feedback, setFeedback] = useState(null); // 'correct', 'incorrect'
+            const [showHint, setShowHint] = useState(false);
+
+            useEffect(() => {
+                if (isOpen && question) {
+                    setInputVal("");
+                    setFeedback(null);
+                    setShowHint(false);
+                    
+                    // Prepare options based on difficulty
+                    let opts = [];
+                    const distractors = ANSWER_OPTIONS.filter(o => o !== question.answer).sort(() => 0.5 - Math.random());
+                    
+                    if (level === '2star') {
+                        // 4 options
+                        opts = [question.answer, ...distractors.slice(0, 3)];
+                    } else if (level === '3star') {
+                        // 3 options
+                        opts = [question.answer, ...distractors.slice(0, 2)];
+                    }
+                    // For 1star (input), we don't need opts
+                    
+                    setShuffledOpts(opts.sort(() => 0.5 - Math.random()));
+                }
+            }, [isOpen, question, level]);
+
+            const checkAnswer = (ans) => {
+                if (feedback === 'correct') return; // Prevent double submit if already correct
+                
+                const isCorrect = ans.trim() === question.answer;
+                
+                if (isCorrect) {
+                    setFeedback('correct');
+                    setShowHint(false);
+                    confetti({ particleCount: 50, spread: 60, origin: { y: 0.7 }, colors: ['#ff8fab', '#a2d2ff'] });
+                    setTimeout(() => onResult(true), 1500); // Wait a bit to show success
+                } else {
+                    // Incorrect logic: Show hint, stay on modal
+                    setFeedback('incorrect');
+                    setShowHint(true);
+                    
+                    // Reset feedback state slightly to allow re-clicking/animation re-trigger if needed, 
+                    // but we keep 'showHint' true.
+                    setTimeout(() => {
+                        setFeedback(null); // Clear "red" state so they can try again visually
+                    }, 1500);
+                }
+            };
+
+            if (!isOpen || !question) return null;
+
+            return (
+                <div className="fixed inset-0 bg-dream-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+                    <motion.div 
+                        initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                        className={`bg-white rounded-[40px] w-full max-w-lg shadow-2xl overflow-hidden border-4 ${feedback === 'correct' ? 'border-green-400' : feedback === 'incorrect' ? 'border-red-400' : 'border-white'}`}
+                    >
+                        {/* Header */}
+                        <div className="bg-dream-100 p-6 text-center">
+                            <h2 className="text-2xl font-serif font-bold text-dream-800">✨ 詞語挑戰</h2>
+                        </div>
+
+                        {/* Question */}
+                        <div className="p-8">
+                            <p className="text-xl leading-relaxed text-center mb-6 font-serif text-dream-900">
+                                {question.text.split('____').map((part, i, arr) => (
+                                    <React.Fragment key={i}>
+                                        {part}
+                                        {i < arr.length - 1 && (
+                                            <span className="inline-block min-w-[80px] border-b-2 border-dream-400 mx-1 text-center text-dream-600 font-bold px-2">
+                                                {feedback === 'correct' ? question.answer : '____'}
+                                            </span>
+                                        )}
+                                    </React.Fragment>
+                                ))}
+                            </p>
+
+                            {/* Hint Display */}
+                            <AnimatePresence>
+                                {showHint && (
+                                    <motion.div 
+                                        initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
+                                        className="mb-6 bg-yellow-50 border border-yellow-200 rounded-xl p-3 text-center"
+                                    >
+                                        <p className="text-yellow-700 font-bold flex items-center justify-center">
+                                            <i data-lucide="lightbulb" className="w-4 h-4 mr-2"></i>
+                                            提示：{question.hint}
+                                        </p>
+                                    </motion.div>
+                                )}
+                            </AnimatePresence>
+
+                            {/* Interactions based on Level */}
+                            <div className="flex flex-col gap-4">
+                                {level === '1star' ? (
+                                    // Input Mode
+                                    <div className="flex flex-col gap-4">
+                                        <input 
+                                            type="text"
+                                            value={inputVal}
+                                            onChange={(e) => setInputVal(e.target.value)}
+                                            placeholder="在此輸入答案..."
+                                            className="w-full p-4 rounded-xl border-2 border-dream-200 text-center text-xl focus:border-dream-400 focus:outline-none"
+                                            disabled={feedback === 'correct'}
+                                        />
+                                        <button 
+                                            onClick={() => checkAnswer(inputVal)}
+                                            className="bg-dream-400 text-white font-bold py-3 rounded-xl hover:bg-dream-500 transition-colors shadow-soft"
+                                        >
+                                            確認
+                                        </button>
+                                    </div>
+                                ) : (
+                                    // Multiple Choice Mode
+                                    <div className="grid grid-cols-1 gap-3">
+                                        {shuffledOpts.map((opt, idx) => (
+                                            <button
+                                                key={idx}
+                                                onClick={() => checkAnswer(opt)}
+                                                className={`
+                                                    p-4 rounded-xl text-lg font-bold transition-all border-2
+                                                    ${feedback === 'correct' && opt === question.answer 
+                                                        ? 'bg-green-100 border-green-400 text-green-800' 
+                                                        : feedback === 'incorrect' && opt !== question.answer // Don't allow clicking others immediately if incorrect animation is playing? No, let them re-click
+                                                            ? 'bg-white border-dream-100 text-gray-400'
+                                                            : 'bg-white border-dream-200 text-dream-800 hover:border-dream-400 hover:bg-dream-50'}
+                                                `}
+                                            >
+                                                {opt}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Feedback Animation Overlay */}
+                        <AnimatePresence>
+                            {feedback === 'correct' && (
+                                <motion.div initial={{opacity:0}} animate={{opacity:1}} className="absolute inset-0 flex items-center justify-center pointer-events-none bg-green-50/50">
+                                    <i data-lucide="check-circle-2" className="w-32 h-32 text-green-500 fill-white drop-shadow-lg"></i>
+                                </motion.div>
+                            )}
+                            {feedback === 'incorrect' && (
+                                <motion.div initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="absolute inset-0 flex items-center justify-center pointer-events-none bg-red-50/20">
+                                    <i data-lucide="x-circle" className="w-32 h-32 text-red-500 fill-white drop-shadow-lg"></i>
+                                </motion.div>
+                            )}
+                        </AnimatePresence>
+
+                    </motion.div>
+                </div>
+            );
+        };
+
+        // 4. Result Screen
+        const ResultScreen = ({ onHome, onRestart, name, score }) => {
+            return (
+                <div className="min-h-screen flex flex-col items-center justify-center p-4">
+                    <motion.div 
+                        initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}
+                        className="glass-panel p-10 rounded-[40px] max-w-lg w-full text-center"
+                    >
+                        <motion.div 
+                            animate={{ rotate: 360 }} transition={{ duration: 20, repeat: Infinity, ease: "linear" }}
+                            className="inline-block text-8xl mb-6"
+                        >
+                            🌸
+                        </motion.div>
+                        <h2 className="text-4xl font-serif font-bold text-dream-800 mb-2">恭喜 {name}！</h2>
+                        <p className="text-xl text-dream-600 mb-4">你已經完成了所有挑戰！</p>
+                        
+                        <div className="bg-white/60 rounded-2xl p-4 mb-8">
+                            <p className="text-sm font-bold uppercase text-dream-500">最終得分</p>
+                            <p className="text-5xl font-bold text-dream-600">{score}</p>
+                        </div>
+
+                        <div className="flex gap-4">
+                            <button onClick={onHome} className="flex-1 py-4 bg-white/50 text-dream-800 font-bold rounded-2xl hover:bg-white transition-colors border-2 border-white">
+                                返回首頁
+                            </button>
+                            <button onClick={onRestart} className="flex-1 py-4 bg-dream-400 text-white font-bold rounded-2xl shadow-soft hover:bg-dream-500 transition-colors">
+                                再玩一次
+                            </button>
+                        </div>
+                    </motion.div>
+                </div>
+            );
+        };
+
+        // --- Main Game Logic ---
+        const PurplePipeGame = () => {
+            const [view, setView] = useState('welcome'); // welcome, level, game, result
+            const [userName, setUserName] = useState("");
+            const [difficulty, setDifficulty] = useState("2star");
+            
+            // Game State
+            const [board, setBoard] = useState(null);
+            const [dragStart, setDragStart] = useState(null);
+            const [isProcessing, setIsProcessing] = useState(false);
+            const [modalState, setModalState] = useState({ isOpen: false, pendingMatch: null });
+            const [backupBoard, setBackupBoard] = useState(null);
+            
+            // Progress
+            const [answeredCount, setAnsweredCount] = useState(0);
+            const [availableQuestions, setAvailableQuestions] = useState([]);
+            const [currentQ, setCurrentQ] = useState(null);
+            const [score, setScore] = useState(0);
+
+            useEffect(() => { lucide.createIcons(); }, [view, modalState.isOpen, modalState]);
+
+            // Initialization
+            const startGame = (name) => {
+                setUserName(name);
+                setView('level');
+            };
+
+            const startLevel = (level) => {
+                setDifficulty(level);
+                setAvailableQuestions([...ALL_QUESTIONS]); // Clone full list
+                setAnsweredCount(0);
+                setScore(0);
+                setBoard(createBoard());
+                setView('game');
+            };
+
+            const pickRandomQuestion = () => {
+                if (availableQuestions.length === 0) return null;
+                const idx = Math.floor(Math.random() * availableQuestions.length);
+                const q = availableQuestions[idx];
+                // Remove from pool to prevent repeat
+                const newPool = [...availableQuestions];
+                newPool.splice(idx, 1);
+                setAvailableQuestions(newPool);
+                return q;
+            };
+
+            // Board Logic
+            const processBoard = useCallback(async (matches) => {
+                if (matches.length === 0) {
+                    setIsProcessing(false);
+                    return;
+                }
+                setIsProcessing(true);
+
+                // 1. Remove Matches
+                const newBoard = [...board];
+                matches.forEach(({r, c}) => newBoard[r][c].type = null);
+                setBoard([...newBoard]);
+                await new Promise(r => setTimeout(r, 300));
+
+                // 2. Drop & Fill
+                for (let c = 0; c < BOARD_SIZE; c++) {
+                    let emptyCount = 0;
+                    for (let r = BOARD_SIZE - 1; r >= 0; r--) {
+                        if (newBoard[r][c].type === null) emptyCount++;
+                        else if (emptyCount > 0) {
+                            newBoard[r + emptyCount][c].type = newBoard[r][c].type;
+                            newBoard[r + emptyCount][c].id = newBoard[r][c].id;
+                            newBoard[r][c].type = null;
+                        }
+                    }
+                    for (let r = 0; r < emptyCount; r++) {
+                        newBoard[r][c].type = TILE_TYPES[Math.floor(Math.random() * TILE_TYPES.length)];
+                        newBoard[r][c].id = `tile-${Date.now()}-${r}-${c}`;
+                    }
+                }
+                setBoard([...newBoard]);
+                await new Promise(r => setTimeout(r, 300));
+
+                // 3. Chain Reaction (No questions for chain reactions)
+                const nextMatches = checkMatches(newBoard);
+                if (nextMatches.length > 0) {
+                    await processBoard(nextMatches);
+                } else {
+                    setIsProcessing(false);
+                }
+            }, [board]);
+
+            const attemptSwap = async (source, target) => {
+                if (isProcessing) return;
+                setIsProcessing(true);
+
+                // Backup
+                setBackupBoard(board.map(row => row.map(cell => ({...cell}))));
+
+                // Swap
+                let tempBoard = JSON.parse(JSON.stringify(board));
+                let t1 = tempBoard[source.r][source.c].type;
+                tempBoard[source.r][source.c].type = tempBoard[target.r][target.c].type;
+                tempBoard[target.r][target.c].type = t1;
+                setBoard(tempBoard);
+
+                await new Promise(r => setTimeout(r, 300));
+
+                const matches = checkMatches(tempBoard);
+                if (matches.length > 0) {
+                    // Trigger Question
+                    const q = pickRandomQuestion();
+                    if (q) {
+                        setCurrentQ(q);
+                        setModalState({ isOpen: true, pendingMatch: { matches } });
+                    } else {
+                        // No more questions? Usually means game over, but handled in result logic
+                        // Fallback just process match
+                        processBoard(matches);
+                    }
+                } else {
+                    // Invalid -> Revert
+                    setBoard(board); // Revert to closure state (backup not strictly needed here if we rely on closure)
+                    setIsProcessing(false);
+                }
+            };
+
+            const handleTileClick = (r, c) => {
+                if (isProcessing || view !== 'game') return;
+                if (!dragStart) {
+                    setDragStart({ r, c });
+                } else {
+                    const rDiff = Math.abs(dragStart.r - r);
+                    const cDiff = Math.abs(dragStart.c - c);
+                    if ((rDiff === 1 && cDiff === 0) || (rDiff === 0 && cDiff === 1)) {
+                        attemptSwap(dragStart, { r, c });
+                    }
+                    setDragStart(null);
+                }
+            };
+
+            const handleQuestionResult = (isCorrect) => {
+                if (isCorrect) {
+                    // Success
+                    setModalState({ isOpen: false, pendingMatch: null });
+                    const newCount = answeredCount + 1;
+                    setAnsweredCount(newCount);
+                    setScore(prev => prev + 100); // Add Score
+                    processBoard(modalState.pendingMatch.matches);
+                    
+                    if (newCount >= TARGET_QUESTIONS) {
+                        setTimeout(() => setView('result'), 2000);
+                    }
+                } else {
+                    // Fail -> No action needed here because modal stays open until correct.
+                    // The Modal component handles the feedback display.
+                    // We DO NOT revert the board, we wait for user to retry.
+                }
+            };
+
+            // Main Render Switch
+            return (
+                <div className="font-sans text-dream-900 selection:bg-dream-200 selection:text-dream-800">
+                    <AnimatePresence mode="wait">
+                        {view === 'welcome' && (
+                            <motion.div key="welcome" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}>
+                                <WelcomeScreen onStart={startGame} />
+                            </motion.div>
+                        )}
+                        {view === 'level' && (
+                            <motion.div key="level" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}>
+                                <LevelSelectScreen onSelectLevel={startLevel} onBack={() => setView('welcome')} />
+                            </motion.div>
+                        )}
+                        {view === 'result' && (
+                            <motion.div key="result" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}}>
+                                <ResultScreen name={userName} score={score} onHome={() => setView('welcome')} onRestart={() => setView('level')} />
+                            </motion.div>
+                        )}
+                        {view === 'game' && board && (
+                            <motion.div key="game" initial={{opacity:0}} animate={{opacity:1}} exit={{opacity:0}} className="min-h-screen flex flex-col items-center justify-center p-2">
+                                {/* Game Header */}
+                                <div className="w-full max-w-lg flex flex-wrap gap-2 justify-between items-center mb-6 px-4">
+                                    <div className="bg-white/70 px-4 py-2 rounded-2xl shadow-sm border border-white">
+                                        <span className="text-xs text-dream-600 font-bold uppercase">冒險者</span>
+                                        <div className="text-dream-900 font-bold">{userName}</div>
+                                    </div>
+                                    
+                                    {/* Score Board */}
+                                    <div className="bg-white/70 px-6 py-2 rounded-2xl shadow-sm border border-white text-center flex-1">
+                                        <span className="text-xs text-dream-600 font-bold uppercase">分數</span>
+                                        <div className="text-2xl font-serif font-bold text-dream-500">
+                                            {score}
+                                        </div>
+                                    </div>
+
+                                    <div className="bg-white/70 px-6 py-2 rounded-2xl shadow-sm border border-white text-center">
+                                        <span className="text-xs text-dream-600 font-bold uppercase">進度</span>
+                                        <div className="text-2xl font-serif font-bold text-dream-500">
+                                            {answeredCount} <span className="text-sm text-dream-300">/ {TARGET_QUESTIONS}</span>
+                                        </div>
+                                    </div>
+                                    <button onClick={() => setView('level')} className="bg-white/70 p-3 rounded-full shadow-sm hover:bg-white text-dream-600">
+                                        <i data-lucide="log-out" className="w-5 h-5"></i>
+                                    </button>
+                                </div>
+
+                                {/* Grid */}
+                                <div className="bg-white/40 p-3 rounded-[32px] border border-white/60 shadow-soft backdrop-blur-sm">
+                                    <div className="grid grid-cols-8 gap-1 md:gap-2">
+                                        {board.map((row, r) => (
+                                            row.map((tile, c) => {
+                                                const isSelected = dragStart?.r === r && dragStart?.c === c;
+                                                return (
+                                                    <motion.button
+                                                        key={tile.id}
+                                                        layout
+                                                        onClick={() => handleTileClick(r, c)}
+                                                        className={`
+                                                            w-9 h-9 md:w-14 md:h-14 rounded-xl flex items-center justify-center text-xl md:text-3xl relative
+                                                            ${isSelected ? 'bg-dream-200 z-10 scale-110 shadow-lg ring-2 ring-white' : 'bg-white/80 tile-shadow'}
+                                                        `}
+                                                    >
+                                                        {tile.type}
+                                                    </motion.button>
+                                                );
+                                            })
+                                        ))}
+                                    </div>
+                                </div>
+                                
+                                {/* Question Modal */}
+                                <QuestionModal 
+                                    level={difficulty}
+                                    question={currentQ}
+                                    isOpen={modalState.isOpen}
+                                    onResult={handleQuestionResult}
+                                />
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<PurplePipeGame />);
+    </script>
+</body>
+</html>
